@@ -37,11 +37,7 @@ export function testRun(): TestRunClient {
  * `x-api-key`): what a test creates through the product is the run's.
  */
 export function apiClient(): ApiClient {
-	return new ApiClient(
-		testTarget(),
-		inject('productionWriteRoutes'),
-		inject('testRun').run_id,
-	)
+	return new ApiClient(testTarget(), inject('testRun').run_id)
 }
 
 /**
@@ -75,8 +71,9 @@ export function e2eSdk(session?: { access_token: string }): E2eSdkConfig {
 }
 
 /**
- * Whether the target is not `prd`: a smoke case that writes outside the
- * production edge runs as `smoke.runIf(outsideProduction())(…)`.
+ * Whether the target is not `prd`: a case whose effect no test mark holds —
+ * a card charged, a handler invoked on its own — runs as
+ * `it.runIf(outsideProduction())(…)`.
  */
 export function outsideProduction(): boolean {
 	return testTarget().stage !== 'prd'
@@ -102,8 +99,6 @@ declare module 'vitest' {
 		e2eTarget: StageTarget
 		/** Whether the suite runs on the local target, as its config says. */
 		localTarget: boolean
-		/** `METHOD /path/{param}` a `prd` smoke may write through. */
-		productionWriteRoutes: string[]
 		/** An attached run (`e2e:run`): the state file of the standing environment, or empty. */
 		standingEnvironmentFile: string
 		/** The run of the execution. */

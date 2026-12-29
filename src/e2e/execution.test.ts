@@ -4,7 +4,6 @@ import type { StageTarget } from '@/e2e/stage-target.js'
 
 const provided = vi.hoisted(() => ({
 	e2eTarget: undefined as unknown,
-	productionWriteRoutes: [] as string[],
 	testRun: {
 		run_id: 'e2e-202612211200-1a2b3c4d',
 	},
@@ -82,16 +81,21 @@ describe('e2eSdk', () => {
 		})
 	})
 
-	it('refuses through testFetch, in prd, a write outside the production edge', async () => {
+	it("sends through testFetch, in prd, the run's writes and no other origin's", async () => {
 		provided.e2eTarget = target('prd')
 		const fetch = stubFetch()
 
 		await expect(
-			testFetch('https://api.dev.acme.com/api/v1/member/orders', {
+			testFetch('https://api.other.com/api/v1/member/orders', {
 				method: 'POST',
 			}),
 		).rejects.toBeInstanceOf(ProductionEdgeRefusal)
 		expect(fetch).not.toHaveBeenCalled()
+
+		await testFetch('https://api.dev.acme.com/api/v1/member/orders', {
+			method: 'POST',
+		})
+		expect(fetch).toHaveBeenCalledTimes(1)
 	})
 })
 

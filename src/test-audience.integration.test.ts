@@ -3670,7 +3670,7 @@ describe('the tenants the run founds', () => {
 				],
 			],
 			[
-				`insert into organization (organization_id, name) values ($1, 'Signed up'), ($2, 'Shared')`,
+				`insert into organization (organization_id, name, is_test) values ($1, 'Signed up', true), ($2, 'Shared', false)`,
 				[
 					alone,
 					shared,
@@ -3709,6 +3709,14 @@ describe('the tenants the run founds', () => {
 			refusalOf(
 				foundingRun.changeRow('organization', shared, {
 					name: 'taken',
+				}),
+			),
+		).resolves.toBe('403 testing.out_of_run_scope')
+		// Theirs alone, and real: read, never written.
+		await expect(
+			refusalOf(
+				foundingRun.changeRow('role', 'rol_0000000000000000000000c1', {
+					key: 'taken',
 				}),
 			),
 		).resolves.toBe('403 testing.out_of_run_scope')
@@ -3757,7 +3765,6 @@ describe('a product route', () => {
 				origins: {},
 				stage: 'dev',
 			},
-			[],
 			options.runId,
 		)
 	}
@@ -3826,43 +3833,63 @@ describe('a product route', () => {
 		})
 	})
 
-	it('ignores the run header without the key, with a wrong key, or for a run that is not open — a real person never marks anything', async () => {
+	it('refuses a request naming a run it does not prove — nothing of a test is written as real', async () => {
 		const closed = await audience.openRun()
 
 		await closed.cleanup()
 
-		const attempts = [
-			await productClient({}),
-			await productClient({
+		for (const [index, options] of [
+			{
 				apiKey: 'w'.repeat(40),
 				runId: run.runId,
-			}),
-			await productClient({
+			},
+			{
 				apiKey: '',
 				runId: run.runId,
-			}),
-			await productClient({
+			},
+			{
 				runId: closed.runId,
-			}),
-		]
-		const customers: string[] = []
+			},
+		].entries()) {
+			const email = `unproven-${index}@customer.com`
+			const refused = await (await productClient(options))
+				.post(PRODUCT_ROUTE)
+				.send({
+					email,
+				})
 
-		for (const [index, client] of attempts.entries()) {
-			const email = `person-${index}@customer.com`
-			const created = await signUp(client, email)
-
-			customers.push(created.user_id)
-			expect(created.is_test).toBe(false)
-			await expect(storedMarkOf(created.user_id)).resolves.toBe(false)
-			expect(lastHeaders()).toEqual({})
-			await expect(refusalOf(run.messagesTo(email))).resolves.toBe(
-				'403 testing.out_of_run_scope',
-			)
+			expect(refused.status).toBe(403)
+			expect(refused.body).toMatchObject({
+				code: 'testing.run_not_proven',
+			})
+			await expect(
+				rows('select user_id from "user" where email = $1', [
+					email,
+				]),
+			).resolves.toEqual([])
 		}
+	})
 
-		await rows('delete from "user" where user_id = any($1::text[])', [
-			customers,
+	it('writes what names no run as anyone’s, unmarked', async () => {
+		const email = 'person@customer.com'
+		const created = await signUp(await productClient({}), email)
+
+		expect(created.is_test).toBe(false)
+		await expect(storedMarkOf(created.user_id)).resolves.toBe(false)
+		expect(lastHeaders()).toEqual({})
+		await expect(refusalOf(run.messagesTo(email))).resolves.toBe(
+			'403 testing.out_of_run_scope',
+		)
+		await rows('delete from "user" where user_id = $1', [
+			created.user_id,
 		])
+	})
+
+	it('names the run back on any path: how a suite knows the edge lets it through', async () => {
+		await expect(audience.assertRunIsSeen(run.runId)).resolves.toBeUndefined()
+		await expect(
+			audience.assertRunIsSeen('e2e-202612211200-ffffffff'),
+		).rejects.toThrow('does not see the run a request names')
 	})
 
 	it('reads the client a run simulates as the request ip — the one the use-case sees — and never a stranger’s claim', async () => {

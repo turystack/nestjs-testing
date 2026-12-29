@@ -60,7 +60,7 @@ smoke('refuses a visitor, and knows the owner of the tenant', async () => {
 | `@turystack/nestjs-testing` | the API | `TestAudienceModule`, `TestInbox` and its stores, `RegisterTestResourceCleaner`, `RegisterTestMessageSource`, `TestRunMarker`, `runInTestRun` / `currentTestRunId`, `TEST_RUN_REQUEST_HEADERS`, `TEST_CLIENT_IP_HEADER`, the types (`TestTenantFactory`, `TestOperatorFactory`, …) |
 | `@turystack/nestjs-testing/database` | a backend package's tests and vitest config | `withDatabase(options)` — the `test` of a file's database cases — and `testDatabase(options)`, the vitest global setup that creates the run's database |
 | `@turystack/nestjs-testing/e2e` | E2E | `apiClient()`, `e2eSdk()`, `testFetch`, `invalid()`, `expectSuccess()`, `expectFailure()`, `testRun()`, `testTarget()`, `useTenant()`, `smoke()`, `localOnly()`, `eventually()`, `outsideProduction()`, `TestAudienceClient`, `readStageTarget()`, `ProductionEdgeRefusal`, `testClientIp()` / `TEST_CLIENT_IP_HEADER` / `isDocumentationIp()` |
-| `@turystack/nestjs-testing/e2e/vitest` | E2E config | `e2eConfig({ target, suite, contract, localSetup, productionWriteRoutes, exclude, emulatorOnly, root, environmentFile })` |
+| `@turystack/nestjs-testing/e2e/vitest` | E2E config | `e2eConfig({ target, suite, contract, localSetup, exclude, emulatorOnly, root, environmentFile })` |
 | `@turystack/nestjs-testing/postgresql` | the database package | `testAudienceTables(schema)`, the ledger's two tables, spread into `defineDatabaseSchema`; imports nothing of the API |
 
 ## The test audience
@@ -137,12 +137,12 @@ column names one of the run's tenants. Anything else answers 403
 ### `is_test`: written inside the run, never by hand
 
 Every table has `is_test` (`nestjs-database` adds it; nobody declares it) and
-the repository stamps it on insert: `true` inside a test context, `false`
-outside, never changed afterwards. The audience never writes the column:
+the repository stamps it on insert, never changed afterwards. Outside the run,
+its rows do not exist: no read answers them and no write lands on them. The audience never writes the column:
 
 - its own writes — the tenant factory, the operator factory, the seed — run
-  inside the run (`runInTestRun(runId, work)`, which is `runInTestContext` of
-  `nestjs-database` plus the run's id for the email headers), around their
+  inside the run (`runInTestRun(runId, work)`, over `runInTest` of
+  `nestjs-context`), around their
   transaction, so the hooks a use-case queues for the commit
   (`onBeforeCommit`, `onAfterCommit`) run inside it too. A tenant the
   factory wrote around the repositories comes out unmarked: the call fails
@@ -158,10 +158,12 @@ outside, never changed afterwards. The audience never writes the column:
 request that carries `x-test-run-id` naming an **open** run (one the ledger
 still holds) and the stage's `TEST_API_KEY` in `x-api-key` runs the rest of its
 way inside `runInTestRun`: every row the product writes for it is `is_test`,
-every email it sends carries the run. Anything less — no key, a wrong one, a
-closed audience, a malformed id, a run that is not open, a repeated header —
-is ignored, never refused: the request goes on as anyone's. A real person
-never marks anything.
+every email it sends carries the run. A request that names a run and does not
+prove it — no key, a wrong one, a closed audience, a malformed id, a run that is
+not open, a repeated header — is refused, `403 testing.run_not_proven`: let
+through, what a test writes would be real data. One that names no run goes on as
+anyone's. The answer names the run back in `x-test-run-id`, and a suite checks
+it before its first test, so an edge that drops the headers stops the run.
 
 The E2E clients send the pair on product routes only: `apiClient()` (never on
 `/api/v1/test/…`, and a header the test sets wins) and the web suite's pages
@@ -596,7 +598,6 @@ it('refuses the list to an operator without the key', async () => {
 export default e2eConfig({
   contract: './src/contract/contract.ts',
   localSetup: './vitest.e2e.local.ts',
-  productionWriteRoutes: ['POST /api/v1/auth/sign-in', 'POST /api/v1/auth/token'],
   root: import.meta.dirname,
   suite: 'full',
   target: 'local',
@@ -606,7 +607,6 @@ export default e2eConfig({
 export default e2eConfig({
   contract: './src/contract/contract.ts',
   environmentFile: '../../.env',
-  productionWriteRoutes: […],
   root: import.meta.dirname,
   suite: 'smoke', // or 'full'
   target: 'stage',
@@ -641,13 +641,16 @@ export default e2eConfig({
   transformed code kept on disk between runs (`node_modules/.experimental-vitest-cache`)
   and the built packages (`dist/`) loaded by Node. What a helper keeps in memory
   outlives the file: key it by the run or by the file.
-- **The production edge, in code:** in `prd`, the client refuses every write
-  whose route is not in `productionWriteRoutes` before it is sent
-  (`ProductionEdgeRefusal`); a smoke case that writes anything else runs as
-  `smoke.runIf(outsideProduction())(…)`. A case only the local target can prove —
-  what it reads back is in the local database — is `localOnly(…)`: it always
-  runs there, never on a stage, and is no critical case. The test audience refuses a `prd`
-  seed outside the run's tenants on its side.
+- **In `prd` too:** the full suite writes there as on any stage. The database
+  keeps the run's rows apart from the real ones (`nestjs-database`), and the
+  client refuses a write that does not name the run (`ProductionEdgeRefusal`).
+  What no mark holds stays out, as `it.runIf(outsideProduction())(…)`: a card
+  charged, and a handler or schedule invoked on its own — inside a test it
+  reads the real rows too, and could notify real people. A case only the local
+  target can prove — what it reads back is in the local database — is
+  `localOnly(…)`: it always runs there, never on a stage, and is no critical
+  case. The test audience refuses a `prd` seed outside the run's tenants on its
+  side.
 - **A generated SDK:** `createMember(e2eSdk(session))` speaks to the target
   as `apiClient()` does — its API, `returns: 'result'`, the session's bearer
   token, and `testFetch`: the run's headers on product routes of the target

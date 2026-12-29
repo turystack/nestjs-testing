@@ -282,12 +282,6 @@ export type E2eConfigOptions = {
 	 */
 	maxWorkers?: number
 	/**
-	 * `METHOD /path/{param}`: the only writes a `prd` smoke may send. Each one
-	 * must be reversible inside the run's own tenant (a sign-in); any other
-	 * write is refused there before it leaves (`ProductionEdgeRefusal`).
-	 */
-	productionWriteRoutes: readonly string[]
-	/**
 	 * The suite split by domain: one Vitest project each, run in waves
 	 * (`group` → `sequence.groupOrder`; by default one project per wave, in
 	 * this order), each wave's files side by side, after one setup for all;
@@ -510,9 +504,6 @@ export function e2eConfig(options: E2eConfigOptions): ViteUserConfig {
 					? resolve(options.root, options.deadLetterQueues)
 					: '',
 				localTarget: options.target === 'local',
-				productionWriteRoutes: [
-					...options.productionWriteRoutes,
-				],
 				standingEnvironmentFile: attach
 					? standingEnvironmentFile(options.root)
 					: '',

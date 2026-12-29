@@ -101,6 +101,18 @@ export class TestFactoryUnknownException extends NotFoundError {
 }
 
 /**
+ * 403: a request names a run it does not prove — no key, a wrong one, or a run
+ * that is not open. Let through, what a test writes would be real data.
+ */
+export class TestRunNotProvenException extends ForbiddenError {
+	static readonly code = 'testing.run_not_proven'
+
+	constructor(message = 'Test run not proven.') {
+		super(message, undefined, TestRunNotProvenException.code)
+	}
+}
+
+/**
  * 403: the request reaches outside the run — a row of a tenant the run did not
  * create, an address outside the test domain, or (in `prd`) a table no tenant
  * owns.

@@ -1,19 +1,11 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
-
-import { runInTestContext } from '@turystack/nestjs-database'
-
-/** The run an operation in flight belongs to. */
-type TestRunScopeStore = {
-	runId: string
-}
-
-const testRunStorage = new AsyncLocalStorage<TestRunScopeStore>()
+import { currentTest, runInTest } from '@turystack/nestjs-context'
 
 /**
- * Runs `work` as part of one test run: every row the repositories insert
- * while it runs is a test row (`runInTestContext` of `nestjs-database`), and
- * {@link currentTestRunId} answers the run — what the test inbox's email
- * headers carry, so a message the product sends inside it is the run's.
+ * Runs `work` as part of one test run (`runInTest` of `nestjs-context`): the
+ * repositories write test rows and reach no real one, the events it publishes
+ * carry the run to the worker, and {@link currentTestRunId} answers it — what
+ * the test inbox's email headers carry, so a message the product sends inside
+ * it is the run's.
  *
  * The run must already be proven open: the request middleware checks the
  * key and the ledger first, the test audience's own routes the ledger.
@@ -24,15 +16,15 @@ const testRunStorage = new AsyncLocalStorage<TestRunScopeStore>()
  * ```
  */
 export function runInTestRun<T>(runId: string, work: () => T): T {
-	return testRunStorage.run(
+	return runInTest(
 		{
 			runId,
 		},
-		() => runInTestContext(work),
+		work,
 	)
 }
 
 /** The run the operation in flight belongs to, or undefined outside one. */
 export function currentTestRunId(): string | undefined {
-	return testRunStorage.getStore()?.runId
+	return currentTest()?.runId
 }

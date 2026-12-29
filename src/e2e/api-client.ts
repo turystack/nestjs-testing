@@ -1,13 +1,11 @@
 import {
 	TEST_API_KEY_HEADER,
+	TEST_AUDIENCE_PATH,
 	TEST_RUN_HEADER,
 } from '@/test-audience.constants.js'
 
 import { assertWithinProductionEdge } from '@/e2e/production-edge.js'
 import type { StageTarget } from '@/e2e/stage-target.js'
-
-/** A route of the test audience (`/api/v1/test/…`): the run's headers are never added there. */
-const TEST_AUDIENCE_PATH = /^\/api\/v\d+\/test(?:\/|$)/u
 
 /**
  * A body as a test reads it: JSON, by path (`read.body.user.user_id`). The
@@ -55,7 +53,7 @@ export type E2eSdkConfig = {
  * status. It is sent when awaited, and a status other than the expected one
  * rejects with what the API answered, so a failing case reads its body.
  *
- * In `prd` a write outside the production edge never leaves: it rejects with
+ * In `prd` a write that does not name the run never leaves: it rejects with
  * `ProductionEdgeRefusal` before anything is sent.
  */
 export class ApiRequest<TBody = ApiBody>
@@ -181,9 +179,8 @@ const ORIGIN_HEADERS = [
  * emails. A header the test sets itself wins; the test audience's own
  * routes (`/api/v1/test/…`) never get them.
  *
- * In `prd` a write whose route is not one of `productionWriteRoutes` is
- * refused before it leaves (`ProductionEdgeRefusal`): the production smoke
- * reads, and signs in.
+ * In `prd` a write that does not name the run is refused before it leaves
+ * (`ProductionEdgeRefusal`).
  *
  * @example
  * ```ts
@@ -198,7 +195,6 @@ const ORIGIN_HEADERS = [
 export class ApiClient {
 	constructor(
 		readonly target: StageTarget,
-		private readonly productionWriteRoutes: readonly string[],
 		/** The run every product request names; none, and the requests are anyone's. */
 		readonly runId?: string,
 	) {}
@@ -221,7 +217,7 @@ export class ApiClient {
 	 * `fetch` as the run sends it, for anything that takes a `fetch` — a
 	 * generated SDK (`createMember({ fetch: api.fetch })`). The same rules as
 	 * every request of this client: the production edge refuses a write
-	 * before it leaves, a product route of the target's API gets the run's
+	 * that is not the run's, a product route of the target's API gets the run's
 	 * headers unless the request set them itself, and no redirect is
 	 * followed unless the call asks. Another origin never gets the run's
 	 * headers: the stage's key stays with its API.
@@ -233,15 +229,6 @@ export class ApiClient {
 		const request = input instanceof Request ? input : undefined
 		const url = new URL(input instanceof Request ? input.url : input)
 		const method = (init.method ?? request?.method ?? 'GET').toUpperCase()
-
-		assertWithinProductionEdge(
-			this.target,
-			{
-				method,
-				path: url.href,
-			},
-			this.productionWriteRoutes,
-		)
 
 		const headers = new Headers(init.headers ?? request?.headers)
 
@@ -260,6 +247,17 @@ export class ApiClient {
 				}
 			}
 		}
+
+		assertWithinProductionEdge(this.target, {
+			isRun:
+				isTargetApi &&
+				(TEST_AUDIENCE_PATH.test(url.pathname) ||
+					(this.runId !== undefined &&
+						headers.get(TEST_RUN_HEADER) === this.runId &&
+						headers.get(TEST_API_KEY_HEADER) === this.target.apiKey)),
+			method,
+			url,
+		})
 
 		return fetch(input, {
 			redirect: 'manual',
@@ -400,17 +398,6 @@ export class ApiClient {
 		path: string
 		search: URLSearchParams
 	}): Promise<ApiResponse<TBody>> {
-		// Checked before the URL is built, so a refused write fails on its own
-		// path even when the path would not resolve; `fetch` checks it again.
-		assertWithinProductionEdge(
-			this.target,
-			{
-				method: request.method,
-				path: request.path,
-			},
-			this.productionWriteRoutes,
-		)
-
 		const url = new URL(request.path, `${this.target.apiUrl}/`)
 
 		for (const [key, value] of request.search) {

@@ -5,12 +5,14 @@ import {
 	type MiddlewareConsumer,
 	Module,
 	type NestModule,
+	type OnApplicationBootstrap,
 	type Provider,
 	RequestMethod,
 } from '@nestjs/common'
 import { APP_INTERCEPTOR, DiscoveryModule, ModuleRef } from '@nestjs/core'
 import { ConfigService } from '@turystack/nestjs-config'
-import { IS_TEST_COLUMN } from '@turystack/nestjs-database'
+import { runInTest } from '@turystack/nestjs-context'
+import { IS_TEST_COLUMN, isInTestContext } from '@turystack/nestjs-database'
 
 import {
 	TEST_AUDIENCE_API_KEY,
@@ -233,7 +235,8 @@ export class TestRunMarker {
  * run inside the run anyway — a request that names an open run
  * (`x-test-run-id`) with the stage's key (`x-api-key`) runs inside that run
  * (`TestRunContextMiddleware`): what the product writes for it is `is_test`,
- * what it emails carries the run. Without both, the headers are ignored.
+ * what it emails carries the run. One that names a run it does not prove is
+ * refused.
  *
  * Emails and WhatsApp: the module provides `EMAIL_HEADERS` and
  * `WHATSAPP_METADATA` of `@turystack/nestjs-notifications` (the run's marks),
@@ -264,7 +267,20 @@ export class TestRunMarker {
  * ```
  */
 @Module({})
-export class TestAudienceModule implements NestModule {
+export class TestAudienceModule implements NestModule, OnApplicationBootstrap {
+	/**
+	 * What keeps a run's rows apart from the real ones is the database reading
+	 * the mark. An API where it does not would write a run's data as a
+	 * customer's, so it does not start.
+	 */
+	onApplicationBootstrap(): void {
+		if (!runInTest({}, isInTestContext)) {
+			throw new Error(
+				'[nestjs-testing] the database does not see a test run — register ContextModule of @turystack/nestjs-context in this app',
+			)
+		}
+	}
+
 	configure(consumer: MiddlewareConsumer): void {
 		consumer.apply(TestRunContextMiddleware).forRoutes({
 			method: RequestMethod.ALL,

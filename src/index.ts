@@ -19,6 +19,7 @@ export {
 	TestOperatorsNotOfferedException,
 	TestOutOfRunScopeException,
 	TestRunNotFoundException,
+	TestRunNotProvenException,
 	TestSweepIncompleteException,
 	TestTableNotSeedableException,
 } from '@/test-audience.exceptions.js'

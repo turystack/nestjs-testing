@@ -62,6 +62,14 @@ export default async function setup(project: TestProject) {
 	})
 	const run = await client.openRun()
 
+	try {
+		await client.assertRunIsSeen(run.runId)
+	} catch (error) {
+		await run.cleanup()
+
+		throw error
+	}
+
 	project.provide('e2eTarget', target)
 	project.provide('testRun', run.handle)
 	console.info(

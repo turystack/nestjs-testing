@@ -245,6 +245,32 @@ export class TestAudienceClient {
 		})
 	}
 
+	/**
+	 * Refuses to start a suite whose run the product routes do not see: an
+	 * edge that drops the headers would make its writes real data. The path is
+	 * no route of the product; the API names the run back whatever it answers.
+	 */
+	async assertRunIsSeen(runId: string): Promise<void> {
+		const response = await fetch(
+			`${this.options.apiUrl.replace(/\/+$/u, '')}/api/v1/test-run-probe`,
+			{
+				headers: {
+					[TEST_API_KEY_HEADER]: this.options.apiKey,
+					[TEST_RUN_HEADER]: runId,
+				},
+				method: 'POST',
+			},
+		)
+
+		await response.body?.cancel()
+
+		if (response.headers.get(TEST_RUN_HEADER) !== runId) {
+			throw new Error(
+				`${this.options.apiUrl} does not see the run a request names: its edge must forward x-test-run-id and x-api-key to the API and x-test-run-id back, and the API must run @turystack/nestjs-testing 2 or later`,
+			)
+		}
+	}
+
 	/** A client for a run already open — the one a global setup provided. */
 	run(handle: TestRunHandle): TestRunClient {
 		return new TestRunClient(this, handle)

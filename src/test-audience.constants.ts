@@ -87,3 +87,6 @@ export const MINIMUM_SWEEP_IDLE_HOURS = 24
  * the run's tenants there — never a tenant, a person or a table no tenant owns.
  */
 export const PRODUCTION_STAGE = 'prd' satisfies Stage
+
+/** A route of the test audience (`/api/v1/test/…`): it answers for the run itself, no header names it there. */
+export const TEST_AUDIENCE_PATH = /^\/api\/v\d+\/test(?:[/?]|$)/u

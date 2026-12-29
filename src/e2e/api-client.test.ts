@@ -56,7 +56,7 @@ describe('the API client of the E2E suite', () => {
 
 		vi.stubGlobal('fetch', fetch)
 
-		const created = await new ApiClient(target('dev'), [])
+		const created = await new ApiClient(target('dev'))
 			.post('/api/v1/console/roles')
 			.set('Authorization', 'Bearer token')
 			.query({
@@ -100,11 +100,11 @@ describe('the API client of the E2E suite', () => {
 
 		const signed = '{"id":"evt_1",  "object":"event"}'
 
-		await new ApiClient(target('dev'), [])
+		await new ApiClient(target('dev'))
 			.post('/api/v1/webhooks/stripe')
 			.set('stripe-signature', 't=1,v1=ab')
 			.sendRaw(signed)
-		await new ApiClient(target('dev'), [])
+		await new ApiClient(target('dev'))
 			.post('/api/v1/webhooks/stripe')
 			.set('content-type', 'application/json')
 			.sendRaw('not json at all')
@@ -140,7 +140,7 @@ describe('the API client of the E2E suite', () => {
 		vi.stubGlobal('fetch', fetch)
 
 		const runId = 'e2e-202611231200-1a2b3c4d'
-		const client = new ApiClient(target('dev'), [], runId)
+		const client = new ApiClient(target('dev'), runId)
 		const headersOf = (call: number) =>
 			(
 				fetch.mock.calls[call] as unknown as [
@@ -153,7 +153,7 @@ describe('the API client of the E2E suite', () => {
 		await client.get('/api/v1/test/runs/x')
 		await client.get('/api/v1/testing-ground')
 		await client.get('/api/v1/console/profile').set('X-Api-Key', 'own-key')
-		await new ApiClient(target('dev'), []).get('/api/v1/console/profile')
+		await new ApiClient(target('dev')).get('/api/v1/console/profile')
 
 		expect(headersOf(0)).toEqual({
 			'content-type': 'application/json',
@@ -188,13 +188,11 @@ describe('the API client of the E2E suite', () => {
 		)
 
 		await expect(
-			new ApiClient(target('dev'), [])
-				.get('/api/v1/console/profile')
-				.expect(200),
+			new ApiClient(target('dev')).get('/api/v1/console/profile').expect(200),
 		).rejects.toThrow(/answered 403, expected 200: .*access\.forbidden/u)
 	})
 
-	it('refuses in prd a write outside the production edge before anything is sent, and lets the edge through', async () => {
+	it("refuses in prd a write that does not name the run before anything is sent, and lets the run's through", async () => {
 		const fetch = vi.fn(
 			async () =>
 				new Response('', {
@@ -204,18 +202,22 @@ describe('the API client of the E2E suite', () => {
 
 		vi.stubGlobal('fetch', fetch)
 
-		const client = new ApiClient(target('prd'), [
-			'POST /api/v1/auth/sign-in',
-		])
+		const anyone = new ApiClient(target('prd'))
+		const run = new ApiClient(target('prd'), 'e2e-202612211200-1a2b3c4d')
 
-		await expect(client.post('/api/v1/console/roles')).rejects.toBeInstanceOf(
+		await expect(anyone.post('/api/v1/console/roles')).rejects.toBeInstanceOf(
 			ProductionEdgeRefusal,
 		)
+		await expect(
+			run.post('/api/v1/console/roles').set('x-api-key', 'another'),
+		).rejects.toBeInstanceOf(ProductionEdgeRefusal)
 		expect(fetch).not.toHaveBeenCalled()
 
-		await client.post('/api/v1/auth/sign-in').expect(200)
-		await client.get('/api/v1/console/profile').expect(200)
-		expect(fetch).toHaveBeenCalledTimes(2)
+		await run.post('/api/v1/console/roles').expect(200)
+		await anyone.get('/api/v1/console/profile').expect(200)
+		// The test audience answers for itself: a suite proves it refuses there.
+		await anyone.post('/api/v1/test/runs').expect(200)
+		expect(fetch).toHaveBeenCalledTimes(3)
 	})
 })
 
@@ -246,7 +248,7 @@ describe('fetch of the run, for a generated SDK', () => {
 
 	it("adds the run's headers on a product route of the target, keeps the SDK's own, and lets a header the call set win", async () => {
 		const { fetch, initOf } = stubFetch()
-		const client = new ApiClient(target('dev'), [], runId)
+		const client = new ApiClient(target('dev'), runId)
 
 		await client.fetch('https://api.dev.acme.com/api/v1/member/orders?page=1', {
 			body: '{}',
@@ -285,13 +287,13 @@ describe('fetch of the run, for a generated SDK', () => {
 	it("never names the run on the test audience's routes, on another origin, or without a run", async () => {
 		const { initOf } = stubFetch()
 
-		await new ApiClient(target('dev'), [], runId).fetch(
+		await new ApiClient(target('dev'), runId).fetch(
 			'https://api.dev.acme.com/api/v1/test/runs/x',
 		)
-		await new ApiClient(target('dev'), [], runId).fetch(
+		await new ApiClient(target('dev'), runId).fetch(
 			'https://files.acme.com/api/v1/member/profile',
 		)
-		await new ApiClient(target('dev'), []).fetch(
+		await new ApiClient(target('dev')).fetch(
 			'https://api.dev.acme.com/api/v1/member/profile',
 		)
 
@@ -303,7 +305,7 @@ describe('fetch of the run, for a generated SDK', () => {
 	it('takes a Request: its method, headers and URL', async () => {
 		const { initOf } = stubFetch()
 
-		await new ApiClient(target('dev'), [], runId).fetch(
+		await new ApiClient(target('dev'), runId).fetch(
 			new Request('https://api.dev.acme.com/api/v1/member/orders', {
 				headers: {
 					authorization: 'Bearer r',
@@ -386,7 +388,6 @@ describe('fetch of the run, for a generated SDK', () => {
 					...target('dev'),
 					apiUrl: api.url,
 				},
-				[],
 				runId,
 			),
 			close: () =>
@@ -490,40 +491,37 @@ describe('fetch of the run, for a generated SDK', () => {
 		await close()
 	})
 
-	it('refuses in prd a write outside the production edge before it leaves, and lets reads and the edge through', async () => {
+	it("refuses in prd a write that is not the run's before it leaves, and lets reads and the run's through", async () => {
 		const { fetch } = stubFetch()
-		const client = new ApiClient(
-			target('prd'),
-			[
-				'POST /api/v1/auth/sign-in',
-			],
-			runId,
-		)
+		const client = new ApiClient(target('prd'), runId)
+		const anyone = new ApiClient(target('prd'))
 
 		await expect(
-			client.fetch('https://api.dev.acme.com/api/v1/member/orders', {
+			anyone.fetch('https://api.dev.acme.com/api/v1/member/orders', {
 				method: 'POST',
 			}),
 		).rejects.toBeInstanceOf(ProductionEdgeRefusal)
 		await expect(
 			client.fetch(
-				new Request('https://api.dev.acme.com/api/v1/member/orders/o1', {
+				new Request('https://api.other.com/api/v1/member/orders/o1', {
 					method: 'PATCH',
 				}),
 			),
-		).rejects.toThrow('PATCH /api/v1/member/orders/o1 refused in prd')
+		).rejects.toThrow(
+			'PATCH https://api.other.com/api/v1/member/orders/o1 refused in prd',
+		)
 		expect(fetch).not.toHaveBeenCalled()
 
-		await client.fetch('https://api.dev.acme.com/api/v1/auth/sign-in', {
+		await client.fetch('https://api.dev.acme.com/api/v1/member/orders', {
 			method: 'POST',
 		})
-		await client.fetch('https://api.dev.acme.com/api/v1/member/orders')
+		await anyone.fetch('https://api.dev.acme.com/api/v1/member/orders')
 		expect(fetch).toHaveBeenCalledTimes(2)
 	})
 
 	it("builds an SDK config: the target's API, results, the session's bearer and the run's fetch", async () => {
 		const { initOf } = stubFetch()
-		const client = new ApiClient(target('dev'), [], runId)
+		const client = new ApiClient(target('dev'), runId)
 		const config = client.sdkConfig({
 			access_token: 'tok',
 		})

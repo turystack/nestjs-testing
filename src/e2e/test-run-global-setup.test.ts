@@ -39,20 +39,30 @@ afterEach(() => {
 	vi.unstubAllGlobals()
 })
 
+/** The run named back, as the API answers a proven request. */
+const NAMED = {
+	headers: {
+		'x-test-run-id': 'e2e-202611231200-0a1b2c3d',
+	},
+}
+
 describe('the global setup of the E2E suite', () => {
 	it('opens one run, hands it and the target to every file, and cleans the run when the execution ends', async () => {
 		const fetch = vi.fn(async (_url: string, init: RequestInit) =>
 			init.method === 'POST'
-				? Response.json({
-						address_domain: 'e2e.acme.dev',
-						address_prefix: 'e2e+dev-e2e-202611231200-0a1b2c3d-',
-						created_at: '2026-11-23T12:00:00.000Z',
-						phone_country: 'us',
-						phone_prefixes: [
-							'+120055501',
-						],
-						run_id: 'e2e-202611231200-0a1b2c3d',
-					})
+				? Response.json(
+						{
+							address_domain: 'e2e.acme.dev',
+							address_prefix: 'e2e+dev-e2e-202611231200-0a1b2c3d-',
+							created_at: '2026-11-23T12:00:00.000Z',
+							phone_country: 'us',
+							phone_prefixes: [
+								'+120055501',
+							],
+							run_id: 'e2e-202611231200-0a1b2c3d',
+						},
+						NAMED,
+					)
 				: Response.json({
 						ledger_removed: true,
 						providers: [],
@@ -97,7 +107,7 @@ describe('the global setup of the E2E suite', () => {
 				},
 			],
 		])
-		expect(fetch).toHaveBeenCalledTimes(1)
+		expect(fetch).toHaveBeenCalledTimes(2)
 
 		await teardown()
 
@@ -112,9 +122,37 @@ describe('the global setup of the E2E suite', () => {
 				'https://api.dev.acme.com/api/v1/test/runs',
 			],
 			[
+				'POST',
+				'https://api.dev.acme.com/api/v1/test-run-probe',
+			],
+			[
 				'DELETE',
 				'https://api.dev.acme.com/api/v1/test/runs/e2e-202611231200-0a1b2c3d',
 			],
+		])
+	})
+
+	it('cleans the run up when the product routes do not see it', async () => {
+		const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
+			Response.json({
+				run_id: 'e2e-202611231200-0a1b2c3d',
+			}),
+		)
+
+		vi.stubGlobal('fetch', fetch)
+
+		await expect(
+			setup({
+				config: {
+					provide: {},
+				},
+				provide: vi.fn(),
+			} as unknown as TestProject),
+		).rejects.toThrow('does not see the run a request names')
+		expect(fetch.mock.calls.map(([, init]) => init.method)).toEqual([
+			'POST',
+			'POST',
+			'DELETE',
 		])
 	})
 
@@ -130,11 +168,14 @@ describe('the global setup of the E2E suite', () => {
 		const fetch = vi.fn(async (url: string) =>
 			String(url).endsWith('/openapi')
 				? Response.json(answered)
-				: Response.json({
-						address_domain: 'e2e.acme.dev',
-						address_prefix: 'e2e+dev-e2e-202611231200-0a1b2c3d-',
-						run_id: 'e2e-202611231200-0a1b2c3d',
-					}),
+				: Response.json(
+						{
+							address_domain: 'e2e.acme.dev',
+							address_prefix: 'e2e+dev-e2e-202611231200-0a1b2c3d-',
+							run_id: 'e2e-202611231200-0a1b2c3d',
+						},
+						NAMED,
+					),
 		)
 		const project = {
 			config: {
@@ -206,11 +247,14 @@ describe('the global setup of the E2E suite', () => {
 							...contractDocument(contract, 'console'),
 							paths: {},
 						})
-					: Response.json({
-							address_domain: 'e2e.acme.dev',
-							address_prefix: 'e2e+dev-e2e-202611231200-0a1b2c3d-',
-							run_id: 'e2e-202611231200-0a1b2c3d',
-						}),
+					: Response.json(
+							{
+								address_domain: 'e2e.acme.dev',
+								address_prefix: 'e2e+dev-e2e-202611231200-0a1b2c3d-',
+								run_id: 'e2e-202611231200-0a1b2c3d',
+							},
+							NAMED,
+						),
 			),
 		)
 
@@ -454,11 +498,14 @@ describe('a suite split by domain', () => {
 
 	it('does not check a run of chosen projects (--project)', async () => {
 		const fetch = vi.fn(async () =>
-			Response.json({
-				address_domain: 'e2e.acme.dev',
-				address_prefix: 'e2e+dev-e2e-202611231200-0a1b2c3d-',
-				run_id: 'e2e-202611231200-0a1b2c3d',
-			}),
+			Response.json(
+				{
+					address_domain: 'e2e.acme.dev',
+					address_prefix: 'e2e+dev-e2e-202611231200-0a1b2c3d-',
+					run_id: 'e2e-202611231200-0a1b2c3d',
+				},
+				NAMED,
+			),
 		)
 
 		vi.stubGlobal('fetch', fetch)
@@ -481,7 +528,7 @@ describe('a suite split by domain', () => {
 			),
 		} as unknown as TestProject)
 
-		expect(fetch).toHaveBeenCalledOnce()
+		expect(fetch).toHaveBeenCalledTimes(2)
 	})
 })
 
@@ -812,11 +859,14 @@ describe('the dead-letter gate at the run end', () => {
 		})
 		const fetch = vi.fn(async (_url: string, init: RequestInit) =>
 			init.method === 'POST'
-				? Response.json({
-						address_domain: 'e2e.acme.dev',
-						address_prefix: 'e2e+dev-e2e-202611231200-0a1b2c3d-',
-						run_id: 'e2e-202611231200-0a1b2c3d',
-					})
+				? Response.json(
+						{
+							address_domain: 'e2e.acme.dev',
+							address_prefix: 'e2e+dev-e2e-202611231200-0a1b2c3d-',
+							run_id: 'e2e-202611231200-0a1b2c3d',
+						},
+						NAMED,
+					)
 				: Response.json({
 						ledger_removed: true,
 						providers: [],
@@ -851,6 +901,7 @@ describe('the dead-letter gate at the run end', () => {
 			)
 			expect(fetch.mock.calls.map(([, init]) => init.method)).toEqual([
 				'POST',
+				'POST',
 				'DELETE',
 			])
 		} finally {
@@ -869,11 +920,14 @@ describe('the dead-letter gate at the run end', () => {
 			'fetch',
 			vi.fn(async (_url: string, init: RequestInit) =>
 				init.method === 'POST'
-					? Response.json({
-							address_domain: 'e2e.acme.dev',
-							address_prefix: 'e2e+dev-e2e-202611231200-0a1b2c3d-',
-							run_id: 'e2e-202611231200-0a1b2c3d',
-						})
+					? Response.json(
+							{
+								address_domain: 'e2e.acme.dev',
+								address_prefix: 'e2e+dev-e2e-202611231200-0a1b2c3d-',
+								run_id: 'e2e-202611231200-0a1b2c3d',
+							},
+							NAMED,
+						)
 					: Response.json({
 							ledger_removed: false,
 							providers: [],

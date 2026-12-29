@@ -33,21 +33,16 @@ describe('e2eConfig', () => {
 	it('runs one suite of files beside the controllers on both targets: the local one starts the app before the run', () => {
 		const local = e2eConfig({
 			localSetup: './vitest.e2e.local.ts',
-			productionWriteRoutes: [],
 			root: '/repository/apps/api',
 			suite: 'full',
 			target: 'local',
 		}).test
 		const smoke = e2eConfig({
-			productionWriteRoutes: [
-				'POST /api/v1/auth/sign-in',
-			],
 			root: '/repository/apps/api',
 			suite: 'smoke',
 			target: 'stage',
 		}).test
 		const full = e2eConfig({
-			productionWriteRoutes: [],
 			root: '/repository/apps/api',
 			suite: 'full',
 			target: 'stage',
@@ -77,11 +72,7 @@ describe('e2eConfig', () => {
 			outputFile: {
 				junit: '/repository/apps/api/e2e-results/smoke.junit.xml',
 			},
-			provide: {
-				productionWriteRoutes: [
-					'POST /api/v1/auth/sign-in',
-				],
-			},
+			provide: {},
 			retry: 0,
 			tagsFilter: [
 				'smoke',
@@ -103,7 +94,6 @@ describe('e2eConfig', () => {
 		const asked = e2eConfig({
 			localSetup: './vitest.e2e.local.ts',
 			maxWorkers: 3,
-			productionWriteRoutes: [],
 			root: '/repository/apps/api',
 			suite: 'full',
 			target: 'local',
@@ -147,7 +137,6 @@ describe('e2eConfig', () => {
 	it('refuses a local target that names no setup to start the app', () => {
 		expect(() =>
 			e2eConfig({
-				productionWriteRoutes: [],
 				root: '/repository/apps/api',
 				suite: 'full',
 				target: 'local',
@@ -159,7 +148,6 @@ describe('e2eConfig', () => {
 		const config = {
 			emulatorOnly: true,
 			localSetup: './vitest.e2e.local.ts',
-			productionWriteRoutes: [],
 			root: '/repository/apps/workers',
 			suite: 'full' as const,
 			target: 'local' as const,
@@ -182,7 +170,6 @@ describe('e2eConfig', () => {
 
 		e2eConfig({
 			environmentFile: '.env',
-			productionWriteRoutes: [],
 			root,
 			suite: 'smoke',
 			target: 'stage',
@@ -196,7 +183,6 @@ describe('e2eConfig', () => {
 		const config = e2eConfig({
 			localSetup: './vitest.e2e.local.ts',
 			maxWorkers: 2,
-			productionWriteRoutes: [],
 			projects: [
 				{
 					include: [
@@ -388,7 +374,6 @@ describe('e2eConfig', () => {
 	it('runs the smoke on the local target, with a report of its own', () => {
 		const config = e2eConfig({
 			localSetup: './vitest.e2e.local.ts',
-			productionWriteRoutes: [],
 			root: '/repository/apps/api',
 			suite: 'smoke',
 			target: 'local',
@@ -410,7 +395,6 @@ describe('e2eConfig', () => {
 
 	it('a smoke split by domain filters every project by the smoke tag', () => {
 		const config = e2eConfig({
-			productionWriteRoutes: [],
 			projects: [
 				{
 					include: [
@@ -437,7 +421,6 @@ describe('e2eConfig', () => {
 
 		const attached = e2eConfig({
 			localSetup: './vitest.e2e.local.ts',
-			productionWriteRoutes: [],
 			root: '/repository/apps/api',
 			suite: 'full',
 			target: 'local',
@@ -445,13 +428,11 @@ describe('e2eConfig', () => {
 		const asked = e2eConfig({
 			attach: false,
 			localSetup: './vitest.e2e.local.ts',
-			productionWriteRoutes: [],
 			root: '/repository/apps/api',
 			suite: 'full',
 			target: 'local',
 		}).test
 		const stage = e2eConfig({
-			productionWriteRoutes: [],
 			root: '/repository/apps/api',
 			suite: 'full',
 			target: 'stage',
@@ -483,7 +464,6 @@ describe('e2eConfig', () => {
 			attach: true,
 			attachSetup: './e2e/support/attach-setup.ts',
 			localSetup: './vitest.e2e.local.ts',
-			productionWriteRoutes: [],
 			root: '/repository/apps/api',
 			suite: 'full',
 			target: 'local',
@@ -492,7 +472,6 @@ describe('e2eConfig', () => {
 			attach: false,
 			attachSetup: './e2e/support/attach-setup.ts',
 			localSetup: './vitest.e2e.local.ts',
-			productionWriteRoutes: [],
 			root: '/repository/apps/api',
 			suite: 'full',
 			target: 'local',
@@ -513,7 +492,6 @@ describe('e2eConfig', () => {
 		expect(() =>
 			e2eConfig({
 				attach: true,
-				productionWriteRoutes: [],
 				root: '/repository/apps/api',
 				suite: 'full',
 				target: 'local',
@@ -525,7 +503,6 @@ describe('e2eConfig', () => {
 		const projects = e2eConfig({
 			localSetup: './vitest.e2e.local.ts',
 			maxWorkers: 5,
-			productionWriteRoutes: [],
 			projects: [
 				{
 					group: 0,
@@ -596,7 +573,6 @@ describe('e2eConfig', () => {
 		expect(() =>
 			e2eConfig({
 				localSetup: './vitest.e2e.local.ts',
-				productionWriteRoutes: [],
 				projects: [
 					{
 						group: 0,

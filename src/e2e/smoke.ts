@@ -12,14 +12,13 @@ type SmokeCase = (name: string, test: TestFunction, timeout?: number) => void
  * it with everything else. Mark only the most critical flows: each one is
  * paid for in every pull request.
  *
- * In `prd` the client refuses every write outside the production edge, so a
- * smoke case that writes anything else runs as
- * `smoke.runIf(outsideProduction())(…)`.
+ * It writes in `prd` too: the rows are the run's. A case whose effect no test
+ * mark holds, a card charged, is `smoke.runIf(outsideProduction())(…)`.
  *
  * @example
  * ```ts
  * smoke('signs the owner in and reads who they are', async () => { … })
- * smoke.runIf(outsideProduction())('creates a role and reads it back', async () => { … })
+ * smoke.runIf(outsideProduction())('charges the card of the order', async () => { … })
  * ```
  */
 export const smoke: SmokeCase & {

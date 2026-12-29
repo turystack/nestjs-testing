@@ -5,23 +5,17 @@ import {
 	ProductionEdgeRefusal,
 } from '@/e2e/production-edge.js'
 
-const WRITE_ROUTES = [
-	'POST /api/v1/auth/sign-in',
-	'post /api/v1/console/workspaces/{workspace_id}:archive',
-]
-
-function attempt(stage: 'dev' | 'prd' | 'stg', method: string, path: string) {
+function attempt(stage: 'dev' | 'prd' | 'stg', method: string, isRun: boolean) {
 	return () =>
 		assertWithinProductionEdge(
 			{
-				apiUrl: 'https://api.acme.com',
 				stage,
 			},
 			{
+				isRun,
 				method,
-				path,
+				url: new URL('https://api.acme.com/api/v1/console/workspaces?x=1'),
 			},
-			WRITE_ROUTES,
 		)
 }
 
@@ -30,47 +24,19 @@ describe('the production edge', () => {
 		'dev',
 		'stg',
 	] as const)('lets every request through in %s', (stage) => {
-		expect(
-			attempt(stage, 'DELETE', '/api/v1/console/organizations/1'),
-		).not.toThrow()
+		expect(attempt(stage, 'DELETE', false)).not.toThrow()
 	})
 
-	it('reads anything in prd', () => {
-		expect(attempt('prd', 'GET', '/api/v1/console/profile')).not.toThrow()
-		expect(attempt('prd', 'head', '/api/v1/console/profile')).not.toThrow()
+	it('reads anything in prd, and writes what is the run’s', () => {
+		expect(attempt('prd', 'GET', false)).not.toThrow()
+		expect(attempt('prd', 'head', false)).not.toThrow()
+		expect(attempt('prd', 'POST', true)).not.toThrow()
 	})
 
-	it('writes in prd only through the listed routes, parameters and query included', () => {
-		expect(attempt('prd', 'POST', '/api/v1/auth/sign-in')).not.toThrow()
-		expect(
-			attempt('prd', 'POST', '/api/v1/console/workspaces/w_1:archive?x=1'),
-		).not.toThrow()
-	})
-
-	it('refuses a listed route of another origin: the list is of the API', () => {
-		expect(
-			attempt('prd', 'POST', 'https://api.acme.com/api/v1/auth/sign-in'),
-		).not.toThrow()
-		expect(
-			attempt('prd', 'POST', 'https://api.other.com/api/v1/auth/sign-in'),
-		).toThrow('POST https://api.other.com/api/v1/auth/sign-in refused in prd')
-		expect(
-			attempt('prd', 'POST', '//api.other.com/api/v1/auth/sign-in'),
-		).toThrow(ProductionEdgeRefusal)
-		expect(
-			attempt('prd', 'GET', 'https://api.other.com/api/v1/auth/sign-in'),
-		).not.toThrow()
-	})
-
-	it('refuses any other write in prd before it is sent', () => {
-		expect(attempt('prd', 'POST', '/api/v1/console/workspaces')).toThrow(
-			ProductionEdgeRefusal,
+	it('refuses in prd a write that does not name the run', () => {
+		expect(attempt('prd', 'post', false)).toThrow(ProductionEdgeRefusal)
+		expect(attempt('prd', 'PATCH', false)).toThrow(
+			'PATCH https://api.acme.com/api/v1/console/workspaces refused in prd',
 		)
-		expect(attempt('prd', 'PATCH', '/api/v1/auth/sign-in')).toThrow(
-			'PATCH /api/v1/auth/sign-in refused in prd',
-		)
-		expect(
-			attempt('prd', 'POST', '/api/v1/console/workspaces/w_1/x:archive'),
-		).toThrow(ProductionEdgeRefusal)
 	})
 })

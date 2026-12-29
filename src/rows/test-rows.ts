@@ -171,7 +171,7 @@ export class TestRows {
 		const touchesKey = primaryKey !== undefined && primaryKey in changes
 		const touchesTestMark = model.testMarkerColumn in changes
 
-		if (!current || touchesKey || touchesTestMark) {
+		if (!this.isTestRow(current) || touchesKey || touchesTestMark) {
 			throw new TestOutOfRunScopeException()
 		}
 
@@ -211,12 +211,13 @@ export class TestRows {
 	async remove(runId: string, tableName: string, id: string): Promise<void> {
 		const { asSystem, repository } = await this.ownRow(runId, tableName, id)
 
-		await this.assertNotFrozen(
-			runId,
-			tableName,
-			id,
-			await repository.findById(id, asSystem),
-		)
+		const current = await repository.findById(id, asSystem)
+
+		await this.assertNotFrozen(runId, tableName, id, current)
+
+		if (!this.isTestRow(current)) {
+			throw new TestOutOfRunScopeException()
+		}
 
 		if (this.options.stage === 'prd') {
 			const { model } = this.options
@@ -227,6 +228,11 @@ export class TestRows {
 		}
 
 		await repository.softDeleteById(id, asSystem)
+	}
+
+	/** A run reads the real rows of its people, and writes none of them. */
+	private isTestRow(row: Row | null | undefined): boolean {
+		return row?.[this.options.model.testMarkerColumn] === true
 	}
 
 	/**

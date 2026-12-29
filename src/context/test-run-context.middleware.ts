@@ -5,10 +5,12 @@ import { Inject, Injectable, type NestMiddleware } from '@nestjs/common'
 import {
 	TEST_API_KEY_HEADER,
 	TEST_AUDIENCE_API_KEY,
+	TEST_AUDIENCE_PATH,
 	TEST_CLIENT_IP_HEADER,
 	TEST_RUN_HEADER,
 	TEST_RUN_ID_PATTERN,
 } from '@/test-audience.constants.js'
+import { TestRunNotProvenException } from '@/test-audience.exceptions.js'
 
 import { runInTestRun } from '@/context/test-run-context.js'
 import { TestRunLedger } from '@/ledger/test-run-ledger.js'
@@ -18,6 +20,14 @@ import { isDocumentationIp } from '@/support/test-client-ip.js'
 type IncomingRequest = {
 	headers: Record<string, string | string[] | undefined>
 	ip?: string
+	/** The whole path, where a framework rewrites `url` for its middleware. */
+	originalUrl?: string
+	url?: string
+}
+
+/** The slice of the answer it writes: Node's own, under Express and Fastify. */
+type OutgoingResponse = {
+	setHeader(name: string, value: string): unknown
 }
 
 type Next = (error?: unknown) => void
@@ -46,10 +56,18 @@ function sameKey(given: string, expected: string): boolean {
  * cases, the hooks after the commit — inside `runInTestRun`, so every row
  * it writes is `is_test` and every email it sends carries the run.
  *
- * Anything less is ignored, never refused: no key, a wrong key, a closed
- * audience (no key configured), a malformed id, a run that is not open.
- * The request goes on as anyone's — a real person never marks anything,
- * and a stranger who guesses a run id learns nothing from the answer.
+ * A request that names a run and does not prove it is refused
+ * (`403 testing.run_not_proven`): no key, a wrong key, a closed audience (no
+ * key configured), a malformed id, a run that is not open — one answer for
+ * all, so a stranger learns nothing. Only a suite names a run, and let
+ * through, what it writes would be a real customer's. With no run named, the
+ * request goes on as anyone's.
+ *
+ * The audience's own routes (`/api/v1/test/…`) are left to answer for
+ * themselves: their guard and their 404 say more.
+ *
+ * The answer names the run back (`x-test-run-id`): how a suite knows, before
+ * its first test, that the stage's edge lets the headers through.
  *
  * A proven request may also name the client it simulates
  * (`x-test-client-ip`, an IP of a documentation range): that is its
@@ -71,7 +89,7 @@ export class TestRunContextMiddleware implements NestMiddleware {
 		private readonly testRunLedger: TestRunLedger,
 	) {}
 
-	use(request: IncomingRequest, _response: unknown, next: Next): void {
+	use(request: IncomingRequest, response: OutgoingResponse, next: Next): void {
 		this.runOf(request).then(
 			(runId) => {
 				if (runId === undefined) {
@@ -80,6 +98,7 @@ export class TestRunContextMiddleware implements NestMiddleware {
 					return
 				}
 
+				response.setHeader(TEST_RUN_HEADER, runId)
 				this.simulateClient(request)
 				runInTestRun(runId, () => next())
 			},
@@ -106,8 +125,12 @@ export class TestRunContextMiddleware implements NestMiddleware {
 		})
 	}
 
-	/** The open run the request proves it belongs to, or undefined. */
+	/** The open run the request proves it belongs to, or undefined when it names none. */
 	private async runOf(request: IncomingRequest): Promise<string | undefined> {
+		if (request.headers[TEST_RUN_HEADER] === undefined) {
+			return undefined
+		}
+
 		const runId = headerOf(request, TEST_RUN_HEADER)
 		const key = headerOf(request, TEST_API_KEY_HEADER)
 		const proven =
@@ -117,12 +140,16 @@ export class TestRunContextMiddleware implements NestMiddleware {
 			runId !== undefined &&
 			TEST_RUN_ID_PATTERN.test(runId)
 
-		if (!proven) {
-			return undefined
+		const run = proven ? await this.testRunLedger.find(runId) : undefined
+
+		if (!run) {
+			if (TEST_AUDIENCE_PATH.test(request.originalUrl ?? request.url ?? '')) {
+				return undefined
+			}
+
+			throw new TestRunNotProvenException()
 		}
 
-		const run = await this.testRunLedger.find(runId)
-
-		return run?.run_id
+		return run.run_id
 	}
 }

@@ -1,7 +1,8 @@
-import { isInTestContext } from '@turystack/nestjs-database'
+import { isInTest } from '@turystack/nestjs-context'
 import { describe, expect, it, vi } from 'vitest'
 
 import { TEST_CLIENT_IP_HEADER } from '@/test-audience.constants.js'
+import { TestRunNotProvenException } from '@/test-audience.exceptions.js'
 
 import { currentTestRunId, runInTestRun } from '@/context/test-run-context.js'
 import { TestRunContextMiddleware } from '@/context/test-run-context.middleware.js'
@@ -34,6 +35,7 @@ function middleware(apiKey = KEY, find = vi.fn()) {
 function pass(
 	subject: TestRunContextMiddleware,
 	headers: Record<string, string | string[] | undefined>,
+	answered: Record<string, string> = {},
 ) {
 	return new Promise<{
 		error: unknown
@@ -44,11 +46,15 @@ function pass(
 			{
 				headers,
 			},
-			undefined,
+			{
+				setHeader: (name, value) => {
+					answered[name] = value
+				},
+			},
 			(error?: unknown) => {
 				resolve({
 					error,
-					isTest: isInTestContext(),
+					isTest: isInTest(),
 					runId: currentTestRunId(),
 				})
 			},
@@ -59,13 +65,13 @@ function pass(
 describe('runInTestRun', () => {
 	it('is a test context naming the run, and nothing outside it', async () => {
 		expect(currentTestRunId()).toBeUndefined()
-		expect(isInTestContext()).toBe(false)
+		expect(isInTest()).toBe(false)
 
 		await runInTestRun(OPEN_RUN, async () => {
 			await Promise.resolve()
 
 			expect(currentTestRunId()).toBe(OPEN_RUN)
-			expect(isInTestContext()).toBe(true)
+			expect(isInTest()).toBe(true)
 		})
 
 		expect(currentTestRunId()).toBeUndefined()
@@ -75,35 +81,33 @@ describe('runInTestRun', () => {
 describe('the test run middleware', () => {
 	it('runs a request naming an open run, with the stage key, inside the run', async () => {
 		const { find, middleware: subject } = middleware()
+		const answered: Record<string, string> = {}
 
 		await expect(
-			pass(subject, {
-				'x-api-key': KEY,
-				'x-test-run-id': OPEN_RUN,
-			}),
+			pass(
+				subject,
+				{
+					'x-api-key': KEY,
+					'x-test-run-id': OPEN_RUN,
+				},
+				answered,
+			),
 		).resolves.toEqual({
 			error: undefined,
 			isTest: true,
 			runId: OPEN_RUN,
 		})
 		expect(find).toHaveBeenCalledWith(OPEN_RUN)
+		expect(answered).toEqual({
+			'x-test-run-id': OPEN_RUN,
+		})
 	})
 
 	it.each([
 		{
-			case: 'no header',
-			headers: {},
-		},
-		{
 			case: 'the run without the key',
 			headers: {
 				'x-test-run-id': OPEN_RUN,
-			},
-		},
-		{
-			case: 'the key without the run',
-			headers: {
-				'x-api-key': KEY,
 			},
 		},
 		{
@@ -144,17 +148,76 @@ describe('the test run middleware', () => {
 				],
 			},
 		},
-	])('ignores $case: the request goes on as anyone’s', async ({ headers }) => {
-		const { middleware: subject } = middleware()
+	])(
+		'refuses $case: what it writes would be real data',
+		async ({ headers }) => {
+			const { middleware: subject } = middleware()
 
-		await expect(pass(subject, headers)).resolves.toEqual({
-			error: undefined,
-			isTest: false,
-			runId: undefined,
-		})
-	})
+			await expect(pass(subject, headers)).resolves.toEqual({
+				error: expect.any(TestRunNotProvenException),
+				isTest: false,
+				runId: undefined,
+			})
+		},
+	)
 
-	it('ignores every header while the audience is closed (no key configured), and never reads the ledger', async () => {
+	it.each([
+		{},
+		{
+			'x-api-key': KEY,
+		},
+	])(
+		'lets a request that names no run go on as anyone’s: %o',
+		async (headers) => {
+			const { find, middleware: subject } = middleware()
+
+			await expect(pass(subject, headers)).resolves.toEqual({
+				error: undefined,
+				isTest: false,
+				runId: undefined,
+			})
+			expect(find).not.toHaveBeenCalled()
+		},
+	)
+
+	it.each([
+		{
+			originalUrl: '/api/v1/test/runs/e2e-1',
+			refused: false,
+		},
+		{
+			originalUrl: '/api/v1/test-run-probe',
+			refused: true,
+		},
+		{
+			originalUrl: '/api/v1/console/orders?next=/api/v1/test/runs',
+			refused: true,
+		},
+	])(
+		'leaves only the audience’s own routes to answer for a run it does not find: $originalUrl',
+		async ({ originalUrl, refused }) => {
+			const { middleware: subject } = middleware()
+			const error = await new Promise<unknown>((resolve) => {
+				subject.use(
+					{
+						headers: {
+							'x-api-key': KEY,
+							'x-test-run-id': CLOSED_RUN,
+						},
+						originalUrl,
+					},
+					{
+						setHeader: () => undefined,
+					},
+					resolve,
+				)
+			})
+
+			expect(error instanceof TestRunNotProvenException).toBe(refused)
+		},
+	)
+
+	it('refuses a named run while the audience is closed (no key configured), and never reads the ledger', async () => {
 		const { find, middleware: subject } = middleware('')
 
 		await expect(
@@ -163,6 +226,7 @@ describe('the test run middleware', () => {
 				'x-test-run-id': OPEN_RUN,
 			}),
 		).resolves.toMatchObject({
+			error: expect.any(TestRunNotProvenException),
 			isTest: false,
 			runId: undefined,
 		})
@@ -206,7 +270,13 @@ function ipAfter(
 	request: ReturnType<typeof expressLike>,
 ) {
 	return new Promise<string>((resolve) => {
-		subject.use(request, undefined, () => resolve(request.ip))
+		subject.use(
+			request,
+			{
+				setHeader: () => undefined,
+			},
+			() => resolve(request.ip),
+		)
 	})
 }
 
