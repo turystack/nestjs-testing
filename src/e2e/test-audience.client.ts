@@ -102,7 +102,12 @@ function claimPhone(runId: string, phone: string): boolean {
 		}
 	}
 
-	const stale = Date.now() - statSync(claim).mtimeMs > STALE_PHONE_CLAIM_MS
+	// Sem a marca, o outro run a soltou neste meio-tempo: o número está livre.
+	const claimed = statSync(claim, {
+		throwIfNoEntry: false,
+	})
+	const stale =
+		claimed === undefined || Date.now() - claimed.mtimeMs > STALE_PHONE_CLAIM_MS
 
 	if (!stale) {
 		return false

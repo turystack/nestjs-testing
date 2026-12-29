@@ -1,4 +1,4 @@
-import { existsSync, utimesSync } from 'node:fs'
+import { existsSync, mkdirSync, symlinkSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -185,6 +185,26 @@ describe("the run's phones", () => {
 		)
 
 		expect(run.phone()).toBe(left)
+
+		await cleanUp(run, runId)
+	})
+
+	it('hands a number another run frees while this one looks at its claim', async () => {
+		const prefixes = freshPrefixes()
+		const runId = freshRunId()
+		const run = audience.run(handleOf(runId, prefixes))
+		const directory = join(tmpdir(), 'turystack-e2e-phones', 'numbers')
+
+		mkdirSync(directory, {
+			recursive: true,
+		})
+		// A link to nothing: there when the claim is written, gone when it is read.
+		symlinkSync(
+			join(directory, `freed-${runId}`),
+			join(directory, run.phoneAt(0)),
+		)
+
+		expect(run.phone()).toBe(run.phoneAt(0))
 
 		await cleanUp(run, runId)
 	})
