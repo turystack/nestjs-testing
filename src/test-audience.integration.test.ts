@@ -566,6 +566,13 @@ const tenantMode = {
 	aroundTheRepositories: false,
 }
 
+/** As every domain registers one: the entity does not declare the test mark. */
+class UserEntity {
+	constructor({ is_test: _mark, ...row }: Record<string, unknown>) {
+		Object.assign(this, row)
+	}
+}
+
 /** The product's sign-up, as a project's factory would call it. */
 @Injectable()
 class SignUpTestTenantFactory implements TestTenantFactory {
@@ -836,7 +843,7 @@ class SignUpController {
 
 		return {
 			client_ip: request.ip,
-			is_test: Boolean(user.is_test),
+			is_test: isInTestContext() === true,
 			user_id: String(user.user_id),
 		}
 	}
@@ -1107,7 +1114,9 @@ function appModuleOf(stage: 'dev' | 'prd', operators = true) {
 						role_permission: {},
 						session: {},
 						trail: {},
-						user: {},
+						user: {
+							entity: UserEntity,
+						},
 						workspace: {},
 					},
 				},

@@ -41,8 +41,8 @@ defineReaders(teamOnly, {
 	team: () => undefined,
 })
 
+/** What a repository answers: the entity, which does not declare the mark. */
 const stored: Row = {
-	is_test: true,
 	organization_id: 'org_1',
 	role_id: 'rol_old',
 	widget_id: 'wdg_1',
@@ -53,6 +53,8 @@ type RowsSetup = {
 	frozenIds?: string[]
 	/** Whether the run exists. */
 	isOpen?: boolean
+	/** The mark the table holds. */
+	isTest?: boolean
 	/** What a select of the database answers. */
 	selected?: Row[]
 	stage?: string
@@ -61,6 +63,7 @@ type RowsSetup = {
 function rowsOver({
 	frozenIds = [],
 	isOpen = true,
+	isTest = true,
 	selected = [],
 	stage = 'dev',
 }: RowsSetup = {}) {
@@ -139,9 +142,16 @@ function rowsOver({
 		} as never,
 		{
 			raw: {
-				select: () => ({
+				select: (fields?: Row) => ({
 					from: () => ({
-						where: async () => selected,
+						where: async () =>
+							fields
+								? [
+										{
+											mark: isTest,
+										},
+									]
+								: selected,
 					}),
 				}),
 			},
@@ -308,6 +318,23 @@ describe('the rows of a run, through the real repository', () => {
 				role_id: 'rol_new',
 			}),
 		).rejects.toBeInstanceOf(TestOutOfRunScopeException)
+	})
+
+	it('never changes nor removes a real row, which the table does not mark', async () => {
+		const { repositoryOf, testRows } = rowsOver({
+			isTest: false,
+		})
+
+		await expect(
+			testRows.change(RUN_ID, 'open_widget', 'wdg_1', {
+				role_id: 'rol_new',
+			}),
+		).rejects.toBeInstanceOf(TestOutOfRunScopeException)
+		await expect(
+			testRows.remove(RUN_ID, 'open_widget', 'wdg_1'),
+		).rejects.toBeInstanceOf(TestOutOfRunScopeException)
+		expect(repositoryOf('open_widget')?.updateById).not.toHaveBeenCalled()
+		expect(repositoryOf('open_widget')?.softDeleteById).not.toHaveBeenCalled()
 	})
 
 	it('never changes nor removes a row of a tenant, or of a person, the run froze', async () => {

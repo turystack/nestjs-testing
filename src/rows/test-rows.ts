@@ -171,7 +171,12 @@ export class TestRows {
 		const touchesKey = primaryKey !== undefined && primaryKey in changes
 		const touchesTestMark = model.testMarkerColumn in changes
 
-		if (!this.isTestRow(current) || touchesKey || touchesTestMark) {
+		if (
+			!current ||
+			touchesKey ||
+			touchesTestMark ||
+			!(await this.isTestRow(table, primaryKey, id))
+		) {
 			throw new TestOutOfRunScopeException()
 		}
 
@@ -209,13 +214,17 @@ export class TestRows {
 
 	@Transactional()
 	async remove(runId: string, tableName: string, id: string): Promise<void> {
-		const { asSystem, repository } = await this.ownRow(runId, tableName, id)
+		const { asSystem, primaryKey, repository, table } = await this.ownRow(
+			runId,
+			tableName,
+			id,
+		)
 
 		const current = await repository.findById(id, asSystem)
 
 		await this.assertNotFrozen(runId, tableName, id, current)
 
-		if (!this.isTestRow(current)) {
+		if (!current || !(await this.isTestRow(table, primaryKey, id))) {
 			throw new TestOutOfRunScopeException()
 		}
 
@@ -230,9 +239,24 @@ export class TestRows {
 		await repository.softDeleteById(id, asSystem)
 	}
 
-	/** A run reads the real rows of its people, and writes none of them. */
-	private isTestRow(row: Row | null | undefined): boolean {
-		return row?.[this.options.model.testMarkerColumn] === true
+	/**
+	 * A run reads the real rows of its people, and writes none of them. The
+	 * mark is read from the table: a repository answers its entity, which does
+	 * not declare the column.
+	 */
+	private async isTestRow(
+		table: PgTable,
+		primaryKey: string | undefined,
+		id: string,
+	): Promise<boolean> {
+		const [row] = await this.database
+			.select({
+				mark: columnOf(table, this.options.model.testMarkerColumn) as PgColumn,
+			})
+			.from(table)
+			.where(eq(columnOf(table, primaryKey ?? '') as PgColumn, id))
+
+		return row?.mark === true
 	}
 
 	/**
