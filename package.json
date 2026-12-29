@@ -3,7 +3,7 @@
 	"name": "@turystack/nestjs-testing",
 	"description": "The test base of a Turystack API: the test audience (runs, ledger, tenants, seed, cleanup, Test Sweeper), provider cleaners, and the E2E client.",
 	"private": false,
-	"version": "2.0.0",
+	"version": "2.0.1",
 	"type": "module",
 	"packageManager": "pnpm@10.12.3",
 	"sideEffects": false,
