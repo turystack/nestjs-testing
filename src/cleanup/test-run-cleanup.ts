@@ -23,8 +23,8 @@ import { columnOf, productTablesOf } from '@/support/test-audience.tables.js'
 import { TestTenants } from '@/tenant/test-tenants.js'
 
 const HOUR_IN_MILLISECONDS = 60 * 60 * 1000
-/** How many times a cleanup purges when a concurrent writer breaks a foreign key. */
-const PURGE_ATTEMPTS = 6
+/** How many times a cleanup purges when a concurrent writer breaks a foreign key: with the waits, about 16 seconds for a queue that is behind. */
+const PURGE_ATTEMPTS = 12
 /** How long a purge waits for that writer before each new attempt, times the attempt. */
 const PURGE_WAIT_MILLISECONDS = 250
 /** What a concurrent writer makes a purge fail on: a foreign key, a deadlock. */

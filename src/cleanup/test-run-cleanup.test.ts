@@ -119,31 +119,24 @@ describe('the cleanup of a run', () => {
 		expect(ledger.remove).toHaveBeenCalledWith('e2e-run')
 	})
 
-	it('gives up after the sixth refusal, each wait longer, the ledger kept', async () => {
+	it('gives up after the twelfth refusal, each wait longer, the ledger kept', async () => {
 		const purge = vi
 			.fn<TestRunPurge['purge']>()
 			.mockRejectedValue(foreignKeyFailure())
 		const { cleanup, ledger } = cleanupWith(purge)
 
 		await expect(cleanup.cleanup('e2e-run')).rejects.toThrow(/Failed query/u)
-		expect(purge).toHaveBeenCalledTimes(6)
-		expect(vi.mocked(setTimeout).mock.calls).toEqual([
-			[
-				250,
-			],
-			[
-				500,
-			],
-			[
-				750,
-			],
-			[
-				1000,
-			],
-			[
-				1250,
-			],
-		])
+		expect(purge).toHaveBeenCalledTimes(12)
+		expect(vi.mocked(setTimeout).mock.calls).toEqual(
+			Array.from(
+				{
+					length: 11,
+				},
+				(_, index) => [
+					(index + 1) * 250,
+				],
+			),
+		)
 		expect(ledger.remove).not.toHaveBeenCalled()
 	})
 
