@@ -115,7 +115,8 @@ the prefix too.
 
 A row is the run's when it is one of the run's `is_test` tenants, a tenant the
 product created for the run's people and nobody else (a sign-up at a run's
-address — `memberTable`, of a `foundedTenantKinds` kind), a person at the run's
+address — `memberTable`, of a `foundedTenantKinds` kind — or an `is_test` one
+they created that nobody joined yet), a person at the run's
 address (`e2e+<stage>-<run_id>-…@<domain>`, any case), or a row whose tenant
 column names one of the run's tenants. Anything else answers 403
 (`testing.out_of_run_scope`) and nothing is written:

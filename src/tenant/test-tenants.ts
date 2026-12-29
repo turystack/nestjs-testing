@@ -593,7 +593,9 @@ export class TestTenants {
 	 * The tenants the product created for these people and nobody else: every
 	 * row of the member table naming the tenant names one of them, and the
 	 * tenant is of a kind a run may found. A sign-up at a run's address
-	 * creates one — it is the run's, and goes with its people.
+	 * creates one — it is the run's, and goes with its people. So is a test
+	 * tenant one of them opened that nobody joined yet: an organization an
+	 * operator created, whose first owner never accepted the invitation.
 	 */
 	async foundedBy(userIds: string[]): Promise<string[]> {
 		const { model } = this.options
@@ -610,19 +612,23 @@ export class TestTenants {
 			return []
 		}
 
-		const candidates = (
-			(await this.database
-				.selectDistinct({
-					id: tenant,
-				})
-				.from(memberTable)
-				.where(inArray(person, userIds))) as {
-				id: string | null
-			}[]
-		)
-			.map((row) => row.id)
-			.filter((id): id is string => id !== null)
-			.map(String)
+		const joined = (await this.database
+			.selectDistinct({
+				id: tenant,
+			})
+			.from(memberTable)
+			.where(inArray(person, userIds))) as {
+			id: string | null
+		}[]
+		const candidates = [
+			...new Set([
+				...joined
+					.map((row) => row.id)
+					.filter((id) => id !== null)
+					.map(String),
+				...(await this.openedBy(userIds)),
+			]),
+		]
 
 		if (candidates.length === 0) {
 			return []
@@ -669,6 +675,28 @@ export class TestTenants {
 				(row) => !kind || model.foundedTenantKinds.includes(String(row.kind)),
 			)
 			.map((row) => String(row.id))
+	}
+
+	/** The test tenants these people created, whoever belongs to them. */
+	private async openedBy(userIds: string[]): Promise<string[]> {
+		const { model } = this.options
+		const createdBy = columnOf(this.tenantPgTable, model.createdByColumn)
+		const mark = columnOf(this.tenantPgTable, model.testMarkerColumn)
+
+		if (!createdBy || !mark) {
+			return []
+		}
+
+		const rows = (await this.database
+			.select({
+				id: this.tenantColumn(this.tenantKey),
+			})
+			.from(this.tenantPgTable)
+			.where(and(eq(mark, true), inArray(createdBy, userIds)))) as {
+			id: string
+		}[]
+
+		return rows.map((row) => String(row.id))
 	}
 
 	/**

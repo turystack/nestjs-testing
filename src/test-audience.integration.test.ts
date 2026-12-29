@@ -4103,6 +4103,57 @@ describe('the operators of a run', () => {
 		])
 	})
 
+	it('takes the organization an operator opened and nobody joined, with what a worker recorded in it — never one somebody else belongs to, nor an unmarked one', async () => {
+		const operatorRun = await audience.openRun()
+		const operator = await operatorRun.createOperator('opener')
+
+		await rows(
+			`insert into organization (organization_id, name, created_by, is_test) values
+				(test_id('org'), 'opened alone', $1, true),
+				(test_id('org'), 'opened joined', $1, true),
+				(test_id('org'), 'opened unmarked', $1, false)`,
+			[
+				operator.user_id,
+			],
+		)
+		await rows(
+			`insert into membership (membership_id, user_id, organization_id, role_id)
+				select test_id('mem'), $1, organization_id, $2 from organization where name = 'opened joined'`,
+			[
+				OLGA,
+				OPERATOR_ROLE,
+			],
+		)
+		await rows(
+			`insert into workspace (workspace_id, organization_id, name)
+				select test_id('wks'), organization_id, 'opened by a worker' from organization where name = 'opened alone'`,
+		)
+
+		await expect(operatorRun.cleanup()).resolves.toMatchObject({
+			ledger_removed: true,
+			tables: {
+				organization: 1,
+				workspace: 1,
+			},
+		})
+		await expect(
+			rows(
+				"select name from organization where name like 'opened%' order by name",
+			),
+		).resolves.toEqual([
+			{
+				name: 'opened joined',
+			},
+			{
+				name: 'opened unmarked',
+			},
+		])
+		await rows(
+			"delete from membership where organization_id in (select organization_id from organization where name like 'opened%')",
+		)
+		await rows("delete from organization where name like 'opened%'")
+	})
+
 	it('takes what a worker recorded in the platform about a person of the run, unmarked, and leaves what names someone else', async () => {
 		const joiningRun = await audience.openRun()
 		const operator = await joiningRun.createOperator('joined')
