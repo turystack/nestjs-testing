@@ -100,6 +100,8 @@ declare module 'vitest' {
 		deadLetterQueuesModule: string
 		/** The API the suite reaches: its address, key, stage and sites. */
 		e2eTarget: StageTarget
+		/** Whether the suite runs on the local target, as its config says. */
+		localTarget: boolean
 		/** `METHOD /path/{param}` a `prd` smoke may write through. */
 		productionWriteRoutes: string[]
 		/** An attached run (`e2e:run`): the state file of the standing environment, or empty. */

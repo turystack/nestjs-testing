@@ -41,6 +41,7 @@ export {
 	testTarget,
 	workersStage,
 } from '@/e2e/execution.js'
+export { localOnly } from '@/e2e/local-only.js'
 export {
 	assertWithinProductionEdge,
 	ProductionEdgeRefusal,

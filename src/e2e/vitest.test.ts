@@ -385,6 +385,29 @@ describe('e2eConfig', () => {
 		])
 	})
 
+	it('runs the smoke on the local target, with a report of its own', () => {
+		const config = e2eConfig({
+			localSetup: './vitest.e2e.local.ts',
+			productionWriteRoutes: [],
+			root: '/repository/apps/api',
+			suite: 'smoke',
+			target: 'local',
+		}).test
+
+		expect(config).toMatchObject({
+			outputFile: {
+				junit: '/repository/apps/api/e2e-results/local-smoke.junit.xml',
+			},
+			retry: 0,
+			tagsFilter: [
+				'smoke',
+			],
+		})
+		expect(config?.globalSetup).toContain(
+			'/repository/apps/api/vitest.e2e.local.ts',
+		)
+	})
+
 	it('a smoke split by domain filters every project by the smoke tag', () => {
 		const config = e2eConfig({
 			productionWriteRoutes: [],

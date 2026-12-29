@@ -59,7 +59,7 @@ smoke('refuses a visitor, and knows the owner of the tenant', async () => {
 |---|---|---|
 | `@turystack/nestjs-testing` | the API | `TestAudienceModule`, `TestInbox` and its stores, `RegisterTestResourceCleaner`, `RegisterTestMessageSource`, `TestRunMarker`, `runInTestRun` / `currentTestRunId`, `TEST_RUN_REQUEST_HEADERS`, `TEST_CLIENT_IP_HEADER`, the types (`TestTenantFactory`, `TestOperatorFactory`, …) |
 | `@turystack/nestjs-testing/database` | a backend package's tests and vitest config | `withDatabase(options)` — the `test` of a file's database cases — and `testDatabase(options)`, the vitest global setup that creates the run's database |
-| `@turystack/nestjs-testing/e2e` | E2E | `apiClient()`, `e2eSdk()`, `testFetch`, `invalid()`, `expectSuccess()`, `expectFailure()`, `testRun()`, `testTarget()`, `useTenant()`, `smoke()`, `eventually()`, `outsideProduction()`, `TestAudienceClient`, `readStageTarget()`, `ProductionEdgeRefusal`, `testClientIp()` / `TEST_CLIENT_IP_HEADER` / `isDocumentationIp()` |
+| `@turystack/nestjs-testing/e2e` | E2E | `apiClient()`, `e2eSdk()`, `testFetch`, `invalid()`, `expectSuccess()`, `expectFailure()`, `testRun()`, `testTarget()`, `useTenant()`, `smoke()`, `localOnly()`, `eventually()`, `outsideProduction()`, `TestAudienceClient`, `readStageTarget()`, `ProductionEdgeRefusal`, `testClientIp()` / `TEST_CLIENT_IP_HEADER` / `isDocumentationIp()` |
 | `@turystack/nestjs-testing/e2e/vitest` | E2E config | `e2eConfig({ target, suite, contract, localSetup, productionWriteRoutes, exclude, emulatorOnly, root, environmentFile })` |
 | `@turystack/nestjs-testing/postgresql` | the database package | `testAudienceTables(schema)`, the ledger's two tables, spread into `defineDatabaseSchema`; imports nothing of the API |
 
@@ -614,7 +614,8 @@ export default e2eConfig({
 
 | Script | Target | Cases | Retry |
 |---|---|---|---|
-| `test:e2e` | `local` — the project's `localSetup` prepares the disposable database and starts the app, then sets `API_URL` | every case | 0 |
+| `test:e2e` | `local` — the project's `localSetup` prepares the disposable database and starts the app, then sets `API_URL` | every case — every night | 0 |
+| `test:e2e:smoke` | `local`, with `suite: 'smoke'` | the cases tagged `smoke` — every pull request | 0 |
 | `test:smoke` | `stage` — `API_URL`, `TEST_API_KEY`, `STAGE` | the cases tagged `smoke` (`tagsFilter`) | 0 |
 | `test:e2e:full` | `stage` | every case | 1, the flaky reported |
 
@@ -642,7 +643,9 @@ export default e2eConfig({
 - **The production edge, in code:** in `prd`, the client refuses every write
   whose route is not in `productionWriteRoutes` before it is sent
   (`ProductionEdgeRefusal`); a smoke case that writes anything else runs as
-  `smoke.runIf(outsideProduction())(…)`. The test audience refuses a `prd`
+  `smoke.runIf(outsideProduction())(…)`. A case only the local target can prove —
+  what it reads back is in the local database — is `localOnly(…)`: it always
+  runs there, never on a stage, and is no critical case. The test audience refuses a `prd`
   seed outside the run's tenants on its side.
 - **A generated SDK:** `createMember(e2eSdk(session))` speaks to the target
   as `apiClient()` does — its API, `returns: 'result'`, the session's bearer
@@ -666,7 +669,7 @@ export default e2eConfig({
 - **Waiting:** an effect that comes later — a handler, a provider, a webhook, a
   message — is read until it shows: `eventually(read, until, {
   timeoutMilliseconds })`, bounded, with backoff; never a sleep.
-- **The report:** `e2e-results/<local|smoke|full>.junit.xml` and
+- **The report:** `e2e-results/<local|local-smoke|smoke|full>.junit.xml` and
   `e2e-results/flaky.json`, which the pipeline uploads.
 
 ## Tests of this package

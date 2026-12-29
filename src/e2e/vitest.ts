@@ -64,7 +64,7 @@ export {
 } from '@/e2e/standing-environment.js'
 /**
  * Where the suite runs: `local` — the app started by the project's own
- * setup against a disposable database, what a pull request runs — or
+ * setup against a disposable database, what runs before any deploy — or
  * `stage` — a deployed stage, at the `API_URL` of its environment.
  */
 /** What `./e2e/contract.pending.ts` exports as `pendingOperations`. */
@@ -333,7 +333,9 @@ function loadEnvironmentFile(file: string | undefined): void {
  * therefore outlives the file — key it by the run, or by the file.
  *
  * - `test:e2e` — `local`, `full`: the app started locally against a
- *   disposable database; every case, what a pull request runs;
+ *   disposable database; every case, every night;
+ * - `test:e2e:smoke` — `local`, `smoke`: the same app, only the cases written
+ *   `smoke(…)`, what a pull request runs;
  * - `test:smoke` — `stage`, `smoke`: the cases written `smoke(…)`, after
  *   every deploy;
  * - `test:e2e:full` — `stage`, `full`: every case, every night.
@@ -358,7 +360,12 @@ export function e2eConfig(options: E2eConfigOptions): ViteUserConfig {
 	)
 
 	const results = join(options.root, E2E_RESULTS_DIRECTORY)
-	const report = `${options.target === 'local' ? 'local' : options.suite}`
+	const report =
+		options.target === 'stage'
+			? options.suite
+			: options.suite === 'smoke'
+				? 'local-smoke'
+				: 'local'
 	const maxWorkers = options.maxWorkers ?? defaultMaxWorkers()
 	const retry = e2eRetries(options.target, options.suite)
 	// The projects inherit nothing from the root: both take the same.
@@ -502,6 +509,7 @@ export function e2eConfig(options: E2eConfigOptions): ViteUserConfig {
 				deadLetterQueuesModule: options.deadLetterQueues
 					? resolve(options.root, options.deadLetterQueues)
 					: '',
+				localTarget: options.target === 'local',
 				productionWriteRoutes: [
 					...options.productionWriteRoutes,
 				],

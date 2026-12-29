@@ -7,9 +7,10 @@ type SmokeCase = (name: string, test: TestFunction, timeout?: number) => void
 /**
  * A critical case of the product — sign-up, sign-in, the operation that
  * makes money — written beside the others in the controller's E2E file. It
- * is an `it` tagged `smoke`: the Pull Request and the Nightly run it with
- * everything else, and E2E Smoke runs only these after every deploy, `prd`
- * included.
+ * is an `it` tagged `smoke`: the only cases a Pull Request runs, on the local
+ * target, and E2E Smoke after every deploy, `prd` included. The Nightly runs
+ * it with everything else. Mark only the most critical flows: each one is
+ * paid for in every pull request.
  *
  * In `prd` the client refuses every write outside the production edge, so a
  * smoke case that writes anything else runs as
